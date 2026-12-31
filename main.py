@@ -4,6 +4,7 @@ import numpy as np
 import scipy as sp
 from scipy.fft import fft, ifft
 import matplotlib.pyplot as plt
+from datetime import datetime
 
 
 def h_morlet_0(omg, s, omg_0):
@@ -219,7 +220,7 @@ if __name__ == '__main__':
 
     """ Analysis """
     audiofile = 'audio.mp3'
-    y, fs = librosa.load(audiofile, sr=22050, mono=True, offset=0.0, duration=4.0)
+    y, fs = librosa.load(audiofile, sr=22050, mono=True, offset=0.0, duration=6.0)
     omg_0 = 8
 
     dt = 1/fs
@@ -237,13 +238,21 @@ if __name__ == '__main__':
         cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True))
 
     # Reallocation
-    inst_frq2_re = np.real(inst_frq2)/(2*np.pi)
+    idx_H = np.arange(start=0, stop=N, step=int(0.01 * fs))
+
+    inst_frq2_re = np.real(inst_frq2[:, idx_H])/(2*np.pi)
     dlt = np.percentile(np.abs(W).flatten(), 5)
-    absW = np.abs(W)
+    absW = np.abs(W[:, idx_H])
+
     omg_target = 440*2**(np.arange(start=-5360, stop=5400, step=10)/1200)
     F = 1/h_morlet_scale_to_period(s, omg_0)
-    T = np.zeros(shape=(len(omg_target), W.shape[1]), dtype=np.complex128)
-    for j in range(T.shape[0]):
+
+    T = np.zeros(shape=(len(omg_target), absW.shape[1]), dtype=np.complex128)
+
+    for j in range(absW.shape[0]):
+        if j % 10 == 0:
+            print("{}: j = {}".format(datetime.now(), j))
+
         for n in range(T.shape[1]):
             if absW[j, n] > dlt:
                 idx = np.argmin(np.abs(inst_frq2_re[j, n] - omg_target))
@@ -260,8 +269,9 @@ if __name__ == '__main__':
 
             T[idx, n] += W[j, n]/dltomg*dlts/np.sqrt(s[j])
 
-    fig, ax = plt.subplots
-    ax.pcolormesh(t, omg_target, np.abs(T)**2, cmap='magma')
+    fig, ax = plt.subplots(2, 1)
+    ax[0].pcolormesh(t[idx_H], F, np.log(absW**2), cmap='magma')
+    ax[1].pcolormesh(t[idx_H], omg_target, np.log(np.abs(T)**2), cmap='magma')
 
 
 
