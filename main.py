@@ -86,6 +86,8 @@ def cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=False):
     if sst:
         tau = W_tY/W
         inst_frq2 = inst_frq + q*(t - tau)
+        eps = np.percentile(np.abs(dtau).flatten(), 1)
+        inst_frq2[np.abs(dtau) <= eps] = inst_frq[np.abs(dtau) <= eps]
 
         return (W, W_xi, inst_frq, W_tY, tau,
                 W_dpsi, W_xisq, W_dpsixi, q, inst_frq2, dtau)
