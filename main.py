@@ -44,7 +44,7 @@ def h_scale_grid(s_0, dj, dt, N):
     return s
 
 
-def cwt(y, omg, s, wavelet, normalization, wavelet_derivative, sst=False):
+def cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=False):
     J = len(s)
     N = len(y)
 
@@ -52,8 +52,9 @@ def cwt(y, omg, s, wavelet, normalization, wavelet_derivative, sst=False):
     W = np.zeros(shape=(J, N), dtype=np.complex128)
 
     if sst:
+        tY = fft(t*y, norm='forward')
+        W_tY = np.zeros(shape=(J, N), dtype=np.complex128)
         W_dpsi = np.zeros(shape=(J, N), dtype=np.complex128)
-        tau = np.zeros(shape=(J, N))
         W_xi = np.zeros(shape=(J, N), dtype=np.complex128)
         inst_frq = np.zeros(shape=(J, N))
 
@@ -62,15 +63,17 @@ def cwt(y, omg, s, wavelet, normalization, wavelet_derivative, sst=False):
         W[j, :] = ifft(Y*np.conj(psi), norm='forward')
 
         if sst:
-            dpsi = wavelet_derivative(omg, s[j], psi=psi)
-            W_dpsi[j, :] = ifft(Y*np.conj(dpsi), norm='forward')
-            tau[j, :] = np.real(W_dpsi[j, :]/(1j*W[j, :]))
+            W_tY[j, :] = ifft(tY*np.conj(psi), norm='forward')
 
             W_xi[j, :] = ifft(Y*np.conj(s[j]*omg*psi), norm='forward')
             inst_frq[j, :] = np.real(W_xi[j, :]/(s[j]*W[j, :]))
 
+            dpsi = wavelet_derivative(omg, s[j], psi=psi)
+            W_dpsi[j, :] = ifft(Y*np.conj(dpsi), norm='forward')
+
     if sst:
-        return W, W_xi, inst_frq, W_dpsi, tau
+        tau = np.real(W_tY/W)
+        return W, W_xi, inst_frq, W_tY, tau
     else:
         return W
 
@@ -83,7 +86,7 @@ def h_test_if(f0, chirp_rate, dt, wavelet, normalization, wavelet_derivative, sc
     omg = h_freq_grid(N, dt)
     s = h_scale_grid(2*dt*1.3, 0.125, dt, N)
 
-    W, W_xi, inst_frq, _, _ = cwt(y, omg, s, wavelet, normalization, wavelet_derivative, sst=True)
+    W, W_xi, inst_frq, _, _ = cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True)
 
     # Visual inspection
     dlt = 0.1
@@ -124,45 +127,37 @@ def h_test_if(f0, chirp_rate, dt, wavelet, normalization, wavelet_derivative, sc
     )
 
 
-def h_test_gd(sgm, dt, wavelet, normalization, wavelet_derivative, scale_to_period):
+def h_test_gd(dt, wavelet, normalization, wavelet_derivative, scale_to_period):
     t = np.arange(start=0, stop=2, step=dt)
-    y = sp.stats.norm.rvs(loc=0, scale=sgm, size=len(t))
+    y = np.zeros(len(t))
+    y += sp.stats.norm.pdf(t, loc=1, scale=0.01)
 
     N = len(y)
     omg = h_freq_grid(N, dt)
     s = h_scale_grid(2*dt*1.3, 0.125, dt, N)
 
-    W, _, _, _, tau = cwt(y, omg, s, wavelet, normalization, wavelet_derivative, sst=True)
-    tau = tau + t
+    W, _, _, _, tau = cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True)
 
-    W_ty = cwt(t*y, omg, s, wavelet, normalization, wavelet_derivative, sst=False)
-    tau_test = np.real(W_ty/W)
+    J = len(s)
+    Y = fft(y, norm='forward')
+    W_dpsi = np.zeros(shape=(J, N), dtype=np.complex128)
+    tau_test = np.zeros(shape=(J, N))
+    for j in range(J):
+        dpsi = wavelet_derivative(omg, s[j])
+        W_dpsi[j, :] = ifft(Y*np.conj(dpsi), norm='forward')
+        tau_test[j, :] = t + np.real(W_dpsi[j, :]/(1j*W[j, :]))
 
     # Visual inspection
-    dlt = 0.1
-    absW = np.abs(W.flatten())
-
-    fig, ax = plt.subplots(2, 1)
-    ax[0].hist((tau - tau_test).flatten()[absW > dlt], bins=100)
-    ax[1].hist(((tau - tau_test)/tau).flatten()[absW > dlt], bins=100)
-
-    fig, ax = plt.subplots(2, 1)
-    ax[0].hist(tau.flatten(), bins=100)
-    ax[1].hist(tau_test.flatten(), bins=100)
-
-    fig, ax = plt.subplots(2, 1)
-    ax[0].imshow(tau, origin='lower', aspect='auto', cmap='magma')
-    ax[1].imshow(tau_test, origin='lower', aspect='auto', cmap='magma')
-
-    fig, ax = plt.subplots()
-    ax.scatter(tau.flatten()[absW > dlt], tau_test.flatten()[absW > dlt], s=2, alpha=0.2)
-    ax.set_xlim(-30, 30)
-    ax.set_ylim(-30, 30)
+    fig, ax = plt.subplots(4, 1)
+    for j in range(4):
+        ax[j].plot(t, tau[20*(j+1), :])
+        ax[j].plot(t, tau_test[20*(j+1), :], color="red")
+        ax[j].set_title("F = {}".format(1/scale_to_period(s[20*(j+1)])))
 
 
 if __name__ == '__main__':
     """ Test group delay estimation """
-    h_test_gd(2.142, 0.0001,
+    h_test_gd(0.0001,
               partial(h_morlet_0, omg_0=8),
               partial(h_l2_normalization, dt=0.0001),
               partial(h_morlet_0_derivative, omg_0=8),
