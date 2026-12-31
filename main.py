@@ -64,7 +64,7 @@ def cwt(y, omg, s, wavelet, normalization, wavelet_derivative, sst=False):
         if sst:
             dpsi = wavelet_derivative(omg, s[j], psi=psi)
             W_dpsi[j, :] = ifft(Y*np.conj(dpsi), norm='forward')
-            tau[j, :] = np.real(s[j]/1j * W_dpsi[j, :]/W[j, :])
+            tau[j, :] = np.real(W_dpsi[j, :]/(1j*W[j, :]))
 
             W_xi[j, :] = ifft(Y*np.conj(s[j]*omg*psi), norm='forward')
             inst_frq[j, :] = np.real(W_xi[j, :]/(s[j]*W[j, :]))
@@ -138,8 +138,13 @@ def h_test_gd(sgm, dt, wavelet, normalization, wavelet_derivative, scale_to_peri
     W_ty = cwt(t*y, omg, s, wavelet, normalization, wavelet_derivative, sst=False)
     tau_test = np.real(W_ty/W)
 
-    print(np.median((tau - tau_test).flatten()))
-    print(np.median((np.abs(tau - tau_test)/tau).flatten()))
+    # Visual inspection
+    dlt = 0.1
+    absW = np.abs(W.flatten())
+
+    fig, ax = plt.subplots(2, 1)
+    ax[0].hist((tau - tau_test).flatten()[absW > dlt], bins=100)
+    ax[1].hist(((tau - tau_test)/tau).flatten()[absW > dlt], bins=100)
 
     fig, ax = plt.subplots(2, 1)
     ax[0].hist(tau.flatten(), bins=100)
@@ -149,8 +154,6 @@ def h_test_gd(sgm, dt, wavelet, normalization, wavelet_derivative, scale_to_peri
     ax[0].imshow(tau, origin='lower', aspect='auto', cmap='magma')
     ax[1].imshow(tau_test, origin='lower', aspect='auto', cmap='magma')
 
-    dlt = 0.1
-    absW = np.abs(W.flatten())
     fig, ax = plt.subplots()
     ax.scatter(tau.flatten()[absW > dlt], tau_test.flatten()[absW > dlt], s=2, alpha=0.2)
     ax.set_xlim(-30, 30)
@@ -216,24 +219,14 @@ if __name__ == '__main__':
     W_omg = np.zeros(shape=(J, N), dtype=np.complex128)
     W_dpsi = np.zeros(shape=(J, N), dtype=np.complex128)
     tau = np.zeros(shape=(J, N))
-    tau_test = np.zeros(shape=(J, N))
-    tY = fft(t*y, norm='forward')
     for j in range(J):
         psi = (2*np.pi*s[j]/dt)**0.5 * h_morlet_0(omg, s[j], omg_0)
         dpsi = -s[j]*(s[j]*omg - omg_0)*psi
         W_omg[j, :] = ifft(Y*np.conj(s[j]*omg*psi), norm='forward')
         W_dpsi[j, :] = ifft(Y*np.conj(dpsi), norm='forward')
-
-        tau[j, :] = t + np.real(s[j]/1j * W_dpsi[j, :]/W[j, :])
-        tau_test[j, :] = np.real(ifft(tY*np.conj(psi), norm='forward')/W[j, :])
+        tau[j, :] = t + np.real(W_dpsi[j, :]/(1j*W[j, :]))
 
     # Display
-
-    relerr = (np.abs(tau - tau_test)/tau).flatten()
-    relerr = relerr[(relerr > np.percentile(relerr, 10)) & (relerr < np.percentile(relerr, 90))]
-    fig4, ax4 = plt.subplots()
-    ax4.hist(relerr, bins=100)
-
     j = 52
     n = 62001
     print('dW_t = {} (ref: {})'.format(1j/s[j]*W_omg[j, n], (W[j, n+1] - W[j, n-1])/(2*dt)))
