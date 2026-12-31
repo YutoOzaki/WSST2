@@ -26,7 +26,7 @@ def h_morlet_period_to_scale(lmd, omg_0):
     return lmd/(4*np.pi) * (omg_0 + np.sqrt(2 + omg_0**2))
 
 
-def h_morelet_scale_to_period(s, omg_0):
+def h_morlet_scale_to_period(s, omg_0):
     return 4*(np.pi*s) / (omg_0 + np.sqrt(2 + omg_0**2))
 
 
@@ -188,34 +188,88 @@ def h_test_dtau(dt, wavelet, normalization, wavelet_derivative, scale_to_period)
 
 if __name__ == '__main__':
     """ Test the derivative of group delay """
+    """
     h_test_dtau(0.0001,
                 partial(h_morlet_0, omg_0=8),
                 partial(h_l2_normalization, dt=0.0001),
                 partial(h_morlet_0_derivative, omg_0=8),
-                partial(h_morelet_scale_to_period, omg_0=8))
+                partial(h_morlet_scale_to_period, omg_0=8))
+    """
+
 
     """ Test group delay estimation """
+    """
     h_test_gd(0.0001,
               partial(h_morlet_0, omg_0=8),
               partial(h_l2_normalization, dt=0.0001),
               partial(h_morlet_0_derivative, omg_0=8),
-              partial(h_morelet_scale_to_period, omg_0=8))
+              partial(h_morlet_scale_to_period, omg_0=8))
+    """
 
 
     """ Test instantaneous frequency estimation """
+    """
     h_test_if(137, 229, 0.0001,
               partial(h_morlet_0, omg_0=8),
               partial(h_l2_normalization, dt=0.0001),
               partial(h_morlet_0_derivative, omg_0=8),
-              partial(h_morelet_scale_to_period, omg_0=8))
+              partial(h_morlet_scale_to_period, omg_0=8))
+    """
 
 
+    """ Analysis """
     audiofile = 'audio.mp3'
-    y, fs = librosa.load(audiofile, sr=None, mono=True, offset=0.0, duration=6.0)
+    y, fs = librosa.load(audiofile, sr=22050, mono=True, offset=0.0, duration=4.0)
+    omg_0 = 8
 
     dt = 1/fs
     N = len(y)
     t = np.arange(N)*dt
+
+    omg = h_freq_grid(N, dt)
+    s = h_scale_grid(2*dt*1.5, 0.125, dt, N)
+
+    wavelet = partial(h_morlet_0, omg_0=omg_0)
+    normalization = partial(h_l2_normalization, dt=0.0001)
+    wavelet_derivative = partial(h_morlet_0_derivative, omg_0=omg_0)
+
+    W, _, _, _, tau, _, _, _, _, inst_frq2, _ = (
+        cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True))
+
+    # Reallocation
+    inst_frq2_re = np.real(inst_frq2)/(2*np.pi)
+    dlt = np.percentile(np.abs(W).flatten(), 5)
+    absW = np.abs(W)
+    omg_target = 440*2**(np.arange(start=-5360, stop=5400, step=10)/1200)
+    F = 1/h_morlet_scale_to_period(s, omg_0)
+    T = np.zeros(shape=(len(omg_target), W.shape[1]), dtype=np.complex128)
+    for j in range(T.shape[0]):
+        for n in range(T.shape[1]):
+            if absW[j, n] > dlt:
+                idx = np.argmin(np.abs(inst_frq2_re[j, n] - omg_target))
+                idx = np.min(np.max([idx, 1]))
+            else:
+                idx = np.argmin(np.abs(F[j] - omg_target))
+
+            dltomg = omg_target[idx] - omg_target[idx - 1]
+
+            if j == 0:
+                dlts = s[1] - s[0]
+            else:
+                dlts = s[j] - s[j - 1]
+
+            T[idx, n] += W[j, n]/dltomg*dlts/np.sqrt(s[j])
+
+    fig, ax = plt.subplots
+    ax.pcolormesh(t, omg_target, np.abs(T)**2, cmap='magma')
+
+    print("Hey")
+
+
+
+
+
+
 
     Y = fft(y, norm='forward')
     omg = h_freq_grid(N, dt)
