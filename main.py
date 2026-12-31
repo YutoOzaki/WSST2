@@ -73,7 +73,7 @@ def cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=False):
 
     if sst:
         tau = np.real(W_tY/W)
-        return W, W_xi, inst_frq, W_tY, tau
+        return W, W_xi, inst_frq, W_tY, tau, W_dpsi
     else:
         return W
 
@@ -130,22 +130,15 @@ def h_test_if(f0, chirp_rate, dt, wavelet, normalization, wavelet_derivative, sc
 def h_test_gd(dt, wavelet, normalization, wavelet_derivative, scale_to_period):
     t = np.arange(start=0, stop=2, step=dt)
     y = np.zeros(len(t))
-    y += sp.stats.norm.pdf(t, loc=1, scale=0.01)
+    y += sp.stats.norm.pdf(t, loc=0.7, scale=0.01)
 
     N = len(y)
     omg = h_freq_grid(N, dt)
     s = h_scale_grid(2*dt*1.3, 0.125, dt, N)
 
-    W, _, _, _, tau = cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True)
+    W, _, _, _, tau, W_dpsi = cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True)
 
-    J = len(s)
-    Y = fft(y, norm='forward')
-    W_dpsi = np.zeros(shape=(J, N), dtype=np.complex128)
-    tau_test = np.zeros(shape=(J, N))
-    for j in range(J):
-        dpsi = wavelet_derivative(omg, s[j])
-        W_dpsi[j, :] = ifft(Y*np.conj(dpsi), norm='forward')
-        tau_test[j, :] = t + np.real(W_dpsi[j, :]/(1j*W[j, :]))
+    tau_test = t + np.real(W_dpsi/(1j*W))
 
     # Visual inspection
     fig, ax = plt.subplots(4, 1)
