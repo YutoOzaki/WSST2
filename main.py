@@ -244,8 +244,9 @@ if __name__ == '__main__':
     dlt = np.percentile(np.abs(W).flatten(), 5)
     absW = np.abs(W[:, idx_H])
 
-    omg_target = 440*2**(np.arange(start=-5360, stop=5400, step=10)/1200)
     F = 1/h_morlet_scale_to_period(s, omg_0)
+    omg_target = 440*2**(np.arange(start=-5360, stop=5400, step=10)/1200)
+    #omg_target = F
 
     T = np.zeros(shape=(len(omg_target), absW.shape[1]), dtype=np.complex128)
 
