@@ -56,7 +56,11 @@ def cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=False):
         W_tY = np.zeros(shape=(J, N), dtype=np.complex128)
         W_dpsi = np.zeros(shape=(J, N), dtype=np.complex128)
         W_xi = np.zeros(shape=(J, N), dtype=np.complex128)
-        inst_frq = np.zeros(shape=(J, N))
+        W_xisq = np.zeros(shape=(J, N), dtype=np.complex128)
+        W_dpsixi = np.zeros(shape=(J, N), dtype=np.complex128)
+        inst_frq = np.zeros(shape=(J, N), dtype=np.complex128)
+        q = np.zeros(shape=(J, N), dtype=np.complex128)
+        dtau = np.zeros(shape=(J, N), dtype=np.complex128)
 
     for j in range(J):
         psi = normalization(s[j]) * wavelet(omg, s[j])
@@ -66,14 +70,25 @@ def cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=False):
             W_tY[j, :] = ifft(tY*np.conj(psi), norm='forward')
 
             W_xi[j, :] = ifft(Y*np.conj(s[j]*omg*psi), norm='forward')
-            inst_frq[j, :] = np.real(W_xi[j, :]/(s[j]*W[j, :]))
+            inst_frq[j, :] = W_xi[j, :]/(s[j]*W[j, :])
 
             dpsi = wavelet_derivative(omg, s[j], psi=psi)
             W_dpsi[j, :] = ifft(Y*np.conj(dpsi), norm='forward')
 
+            W_xisq[j, :] = ifft(Y*np.conj((s[j]*omg)**2 * psi), norm='forward')
+            W_dpsixi[j, :] = ifft(Y*np.conj(s[j]*omg*dpsi), norm='forward')
+
+            q[j, :] = ((1j/s[j]) *
+                       (W_xisq[j, :]*W[j, :] - W_xi[j, :]**2) /
+                       (s[j]*W[j, :]**2 + W_dpsixi[j, :]*W[j, :] - W_dpsi[j, :]*W_xi[j, :]))
+            dtau[j, :] = 1 + (W_dpsixi[j, :]*W[j, :] - W_dpsi[j, :]*W_xi[j, :]) / (s[j]*W[j, :]**2)
+
     if sst:
-        tau = np.real(W_tY/W)
-        return W, W_xi, inst_frq, W_tY, tau, W_dpsi
+        tau = W_tY/W
+        inst_frq2 = inst_frq + q*(t - tau)
+
+        return (W, W_xi, inst_frq, W_tY, tau,
+                W_dpsi, W_xisq, W_dpsixi, q, inst_frq2, dtau)
     else:
         return W
 
@@ -86,7 +101,8 @@ def h_test_if(f0, chirp_rate, dt, wavelet, normalization, wavelet_derivative, sc
     omg = h_freq_grid(N, dt)
     s = h_scale_grid(2*dt*1.3, 0.125, dt, N)
 
-    W, W_xi, inst_frq, _, _ = cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True)
+    W, W_xi, inst_frq, _, _, _, _, _, _, _, _ = cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True)
+    inst_frq = np.real(inst_frq)
 
     # Visual inspection
     dlt = 0.1
@@ -136,7 +152,8 @@ def h_test_gd(dt, wavelet, normalization, wavelet_derivative, scale_to_period):
     omg = h_freq_grid(N, dt)
     s = h_scale_grid(2*dt*1.3, 0.125, dt, N)
 
-    W, _, _, _, tau, W_dpsi = cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True)
+    W, _, _, _, tau, W_dpsi, _, _, _, _, _ = cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True)
+    tau = np.real(tau)
 
     tau_test = t + np.real(W_dpsi/(1j*W))
 
@@ -148,7 +165,33 @@ def h_test_gd(dt, wavelet, normalization, wavelet_derivative, scale_to_period):
         ax[j].set_title("F = {}".format(1/scale_to_period(s[20*(j+1)])))
 
 
+def h_test_dtau(dt, wavelet, normalization, wavelet_derivative, scale_to_period):
+    t = np.arange(start=0, stop=2, step=dt)
+    y = sp.stats.norm.rvs(loc=0, scale=3.121, size=len(t))
+
+    N = len(y)
+    omg = h_freq_grid(N, dt)
+    s = h_scale_grid(2 * dt * 1.3, 0.125, dt, N)
+
+    W, _, _, _, tau, W_dpsi, _, _, _, _, dtau = cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True)
+
+    dtau_test = (tau[:, 2:-1] - tau[:, 0:-3])/(2*dt)
+
+    # Visual inspection
+    fig, ax = plt.subplots(2, 1)
+    ax[0].plot(np.real(dtau[55, 2001:18001] - dtau_test[55, 2000:18000]))
+    ax[1].plot(np.real(dtau[55, 2001:2100]))
+    ax[1].plot(np.real(dtau_test[55, 2000:2099]), c="red", linestyle=":")
+
+
 if __name__ == '__main__':
+    """ Test the derivative of group delay """
+    h_test_dtau(0.0001,
+                partial(h_morlet_0, omg_0=8),
+                partial(h_l2_normalization, dt=0.0001),
+                partial(h_morlet_0_derivative, omg_0=8),
+                partial(h_morelet_scale_to_period, omg_0=8))
+
     """ Test group delay estimation """
     h_test_gd(0.0001,
               partial(h_morlet_0, omg_0=8),
