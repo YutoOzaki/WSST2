@@ -263,8 +263,6 @@ if __name__ == '__main__':
     fig, ax = plt.subplots
     ax.pcolormesh(t, omg_target, np.abs(T)**2, cmap='magma')
 
-    print("Hey")
-
 
 
 
@@ -274,7 +272,6 @@ if __name__ == '__main__':
     Y = fft(y, norm='forward')
     omg = h_freq_grid(N, dt)
 
-    omg_0 = 8
     s_0 = h_morlet_period_to_scale(2 * dt, omg_0)
     dj = 0.125
     s = h_scale_grid(s_0, dj, dt, N)
@@ -304,14 +301,9 @@ if __name__ == '__main__':
 
     # SST terms
     W_omg = np.zeros(shape=(J, N), dtype=np.complex128)
-    W_dpsi = np.zeros(shape=(J, N), dtype=np.complex128)
-    tau = np.zeros(shape=(J, N))
     for j in range(J):
         psi = (2*np.pi*s[j]/dt)**0.5 * h_morlet_0(omg, s[j], omg_0)
-        dpsi = -s[j]*(s[j]*omg - omg_0)*psi
         W_omg[j, :] = ifft(Y*np.conj(s[j]*omg*psi), norm='forward')
-        W_dpsi[j, :] = ifft(Y*np.conj(dpsi), norm='forward')
-        tau[j, :] = t + np.real(W_dpsi[j, :]/(1j*W[j, :]))
 
     # Display
     j = 52
