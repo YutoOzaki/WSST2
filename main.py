@@ -238,7 +238,7 @@ if __name__ == '__main__':
         cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True))
 
     # Reallocation
-    idx_H = np.arange(start=0, stop=N, step=int(0.01 * fs))
+    idx_H = np.arange(start=0, stop=N, step=int(0.005 * fs))
 
     inst_frq2_re = np.real(inst_frq2[:, idx_H])/(2*np.pi)
     dlt = np.percentile(np.abs(W).flatten(), 5)
@@ -254,20 +254,24 @@ if __name__ == '__main__':
             print("{}: j = {}".format(datetime.now(), j))
 
         for n in range(T.shape[1]):
-            if absW[j, n] > dlt:
-                idx = np.argmin(np.abs(inst_frq2_re[j, n] - omg_target))
-                idx = np.min(np.max([idx, 1]))
+            freq = inst_frq2_re[j, n]
+
+            if absW[j, n] > dlt and np.isfinite(freq) and freq > 0:
+                freq_alloc = freq
             else:
-                idx = np.argmin(np.abs(F[j] - omg_target))
+                freq_alloc = F[j]
+
+            idx = np.argmin(np.abs(freq_alloc - omg_target))
+            idx = np.min(np.max([idx, 1]))
 
             dltomg = omg_target[idx] - omg_target[idx - 1]
 
-            if j == 0:
+            if j == 0: # Approximation
                 dlts = s[1] - s[0]
             else:
                 dlts = s[j] - s[j - 1]
 
-            T[idx, n] += W[j, n]/dltomg*dlts/np.sqrt(s[j])
+            T[idx, n] += W[j, idx_H[n]]*dlts/(s[j]**1.5 * dltomg)
 
     fig, ax = plt.subplots(2, 1)
     ax[0].pcolormesh(t[idx_H], F, np.log(absW**2), cmap='magma')
