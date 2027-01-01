@@ -104,7 +104,7 @@ def h_test_if(f0, chirp_rate, dt, wavelet, normalization, wavelet_derivative, sc
     omg = h_freq_grid(N, dt)
     s = h_scale_grid(2*dt*1.3, 0.125, dt, N)
 
-    W, W_xi, inst_frq, _, _, _, _, _, _, _, _ = cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True)
+    W, _, inst_frq, _, _, _, _, _, _, _, _ = cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True)
     inst_frq = np.real(inst_frq)
 
     # Visual inspection
@@ -141,8 +141,8 @@ def h_test_if(f0, chirp_rate, dt, wavelet, normalization, wavelet_derivative, sc
     np.testing.assert_allclose(
         inst_frq_plot[(t_plot > 0.1) & (t_plot < (t[-1] - 0.1))],
         inst_frq_ref[(t_plot > 0.1) & (t_plot < (t[-1] - 0.1))],
-        rtol=1e-1,
-        atol=1e-4
+        rtol=1e-2,
+        atol=1e-2
     )
 
 
@@ -187,35 +187,86 @@ def h_test_dtau(dt, wavelet, normalization, wavelet_derivative, scale_to_period)
     ax[1].plot(np.real(dtau_test[55, 2000:2099]), c="red", linestyle=":")
 
 
+def h_test_q(f0, chirp_rate, dt, wavelet, normalization, wavelet_derivative, scale_to_period):
+    t = np.arange(start=0, stop=2, step=dt)
+    y = np.cos(2*np.pi*(f0*t + 0.5*chirp_rate*t**2))
+
+    N = len(y)
+    omg = h_freq_grid(N, dt)
+    s = h_scale_grid(2*dt*1.3, 0.125, dt, N)
+
+    W, _, _, _, _, _, _, _, q, _, _ = cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True)
+    q = np.real(q)
+
+    # Visual inspection
+    dlt = 0.1
+    absW = np.abs(W)
+    q_plot = []
+    t_plot = []
+    q_ref = []
+    q_analytical = chirp_rate
+
+    for n in range(N):
+        idx_dlt = np.where(absW[:, n] > dlt)[0]
+        q_plot.extend(q[idx_dlt, n])
+        t_plot.extend(np.repeat(t[n], len(idx_dlt)))
+        q_ref.extend(np.repeat(2*np.pi*q_analytical, len(idx_dlt)))
+
+    t_plot = np.array(t_plot)
+    q_plot = np.array(q_plot)
+    q_ref = np.array(q_ref)
+
+    F = 1/scale_to_period(s)
+
+    fig, ax = plt.subplots(3, 1)
+    ax[0].plot(t, y)
+    ax[0].set_xlim(0.5, 0.75)
+    ax[1].pcolormesh(t, F, np.abs(W) ** 2, cmap='magma')
+    ax[1].set_ylim(0, 1000)
+    ax[1].plot(t, f0+chirp_rate*t, c="red", lw=1)
+    ax[2].scatter(t_plot, q_plot, s=2, alpha=0.1)
+    ax[2].plot([t[0], t[-1]], [(2*np.pi)*q_analytical, (2*np.pi)*q_analytical], c="red", lw=1)
+
+    # Numerical test
+    np.testing.assert_allclose(
+        q_plot[(t_plot > 0.1) & (t_plot < (t[-1] - 0.1))],
+        q_ref[(t_plot > 0.1) & (t_plot < (t[-1] - 0.1))],
+        rtol=1e-4,
+        atol=1e-4
+    )
+
+
 if __name__ == '__main__':
     """ Test the derivative of group delay """
-    """
     h_test_dtau(0.0001,
                 partial(h_morlet_0, omg_0=8),
                 partial(h_l2_normalization, dt=0.0001),
                 partial(h_morlet_0_derivative, omg_0=8),
                 partial(h_morlet_scale_to_period, omg_0=8))
-    """
 
 
     """ Test group delay estimation """
-    """
     h_test_gd(0.0001,
               partial(h_morlet_0, omg_0=8),
               partial(h_l2_normalization, dt=0.0001),
               partial(h_morlet_0_derivative, omg_0=8),
               partial(h_morlet_scale_to_period, omg_0=8))
-    """
 
 
     """ Test instantaneous frequency estimation """
-    """
     h_test_if(137, 229, 0.0001,
               partial(h_morlet_0, omg_0=8),
               partial(h_l2_normalization, dt=0.0001),
               partial(h_morlet_0_derivative, omg_0=8),
               partial(h_morlet_scale_to_period, omg_0=8))
-    """
+
+
+    """ Test chirp rate estimation """
+    h_test_q(201, 302, 0.0001,
+              partial(h_morlet_0, omg_0=8),
+              partial(h_l2_normalization, dt=0.0001),
+              partial(h_morlet_0_derivative, omg_0=8),
+              partial(h_morlet_scale_to_period, omg_0=8))
 
 
     """ Analysis """
@@ -344,8 +395,6 @@ if __name__ == '__main__':
         np.mean(np.abs(W_wn.flatten()) ** 2), sgm_wn**2
     ))
 
-    lmd = (4*np.pi*s)/(omg_0 + np.sqrt(2 + omg_0**2))
-    F = 1/lmd
     fig2, ax2 = plt.subplots()
     im = ax2.imshow(np.log(np.abs(W)**2),
                     extent=[t[0], t[-1], F[0], F[-1]],
