@@ -292,8 +292,8 @@ if __name__ == '__main__':
     idx_H = np.arange(start=0, stop=N, step=int(0.005 * fs))
 
     inst_frq2_re = np.real(inst_frq2[:, idx_H])/(2*np.pi)
-    dlt = np.percentile(np.abs(W).flatten(), 5)
     absW = np.abs(W[:, idx_H])
+    dlt = 0.001 * np.max(np.abs(W).flatten())
 
     F = 1/h_morlet_scale_to_period(s, omg_0)
     omg_target = 440*2**(np.arange(start=-5360, stop=5400, step=10)/1200)
@@ -325,9 +325,10 @@ if __name__ == '__main__':
 
             T[idx, n] += W[j, idx_H[n]]*dlts/(s[j]**1.5 * dltomg)
 
-    fig, ax = plt.subplots(2, 1)
+    fig, ax = plt.subplots(3, 1)
     ax[0].pcolormesh(t[idx_H], F, np.log(absW**2), cmap='magma')
-    ax[1].pcolormesh(t[idx_H], omg_target, np.log(np.abs(T)**2), cmap='magma')
+    ax[1].pcolormesh(t[idx_H], F, np.log((absW*(absW > dlt))**2 + 1e-16), cmap='magma')
+    ax[2].pcolormesh(t[idx_H], omg_target, np.log(np.abs(T)**2 + 1e-16), cmap='magma')
 
 
 
@@ -394,14 +395,3 @@ if __name__ == '__main__':
     print("Wavelet power of white noise: {} (ref: {}))".format(
         np.mean(np.abs(W_wn.flatten()) ** 2), sgm_wn**2
     ))
-
-    fig2, ax2 = plt.subplots()
-    im = ax2.imshow(np.log(np.abs(W)**2),
-                    extent=[t[0], t[-1], F[0], F[-1]],
-                    origin='lower', aspect='auto', cmap='magma')
-    ax2.set_xlabel("Time [s]")
-    ax2.set_ylabel("Frequency [Hz]")
-    ax2.set_title("Log wavelet power spectrum")
-    fig2.colorbar(im, ax=ax2, label="PSD [dB]")
-    plt.tight_layout()
-    plt.show()
