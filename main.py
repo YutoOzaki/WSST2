@@ -282,10 +282,10 @@ if __name__ == '__main__':
     s = h_scale_grid(2*dt*1.5, 0.125, dt, N)
 
     wavelet = partial(h_morlet_0, omg_0=omg_0)
-    normalization = partial(h_l2_normalization, dt=0.0001)
+    normalization = partial(h_l2_normalization, dt=dt)
     wavelet_derivative = partial(h_morlet_0_derivative, omg_0=omg_0)
 
-    W, _, _, _, tau, _, _, _, _, inst_frq2, _ = (
+    W, _, _, _, _, _, _, _, _, inst_frq2, _ = (
         cwt(y, omg, s, wavelet, normalization, t, wavelet_derivative, sst=True))
 
     # Reallocation
